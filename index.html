@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analisis de lenguaje de Alto Nivel</title>
+<style>
+  :root{
+    --bg: #0f1115;
+    --panel: #161922;
+    --panel2: #1c2029;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --accent: #7dd3a8;
+    --accent2: #f2b94f;
+    --accent3: #e2667e;
+    --kw: #c792ea;
+    --id: #82aaff;
+    --num: #f78c6c;
+    --str: #c3e88d;
+    --op: #89ddff;
+    --del: #8b93a7;
+    --mono: 'JetBrains Mono', 'Fira Code', monospace;
+    --serif: 'Source Serif Pro', Georgia, serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    line-height:1.5;
+  }
+  header{
+    padding: 32px 40px 20px;
+    border-bottom: 1px solid var(--border);
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:16px;
+  }
+  header h1{
+    font-family: var(--serif);
+    font-size: 2rem;
+    margin:0;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+  }
+  header h1 span{ color: var(--accent); }
+  header p{ margin:4px 0 0; color: var(--muted); font-size:0.9rem; }
+  .tag{
+    font-family: var(--mono);
+    font-size:0.75rem;
+    color: var(--accent2);
+    border:1px solid var(--accent2);
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+  nav{
+    display:flex;
+    gap: 4px;
+    padding: 0 40px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    overflow-x:auto;
+  }
+  nav button{
+    background:none;
+    border:none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    padding: 14px 18px;
+    cursor:pointer;
+    border-bottom: 2px solid transparent;
+    white-space:nowrap;
+    transition: color .15s, border-color .15s;
+  }
+  nav button:hover{ color: var(--text); }
+  nav button.active{
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  main{ padding: 32px 40px 80px; max-width: 1300px; margin: 0 auto; }
+  section{ display:none; }
+  section.active{ display:block; animation: fadein .25s ease; }
+  @keyframes fadein{ from{opacity:0; transform: translateY(6px);} to{opacity:1; transform:none;} }
+
+  h2{ font-family: var(--serif); font-size:1.5rem; margin: 0 0 4px; }
+  h3{ font-family: var(--serif); font-size:1.15rem; margin: 28px 0 10px; color: var(--accent); }
+  .lead{ color: var(--muted); margin: 0 0 24px; max-width: 760px; font-size:0.95rem; }
+
+  .grid{ display:grid; gap:16px; }
+  .grid.cols-2{ grid-template-columns: 1fr 1fr; }
+  .grid.cols-3{ grid-template-columns: repeat(3,1fr); }
+  @media (max-width:900px){ .grid.cols-2, .grid.cols-3{ grid-template-columns:1fr; } }
+
+  .card{
+    background: var(--panel);
+    border:1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .card h4{
+    margin:0 0 10px;
+    font-size:0.95rem;
+    color: var(--text);
+    font-family: var(--mono);
+    display:flex; align-items:center; gap:8px;
+  }
+  .card h4 .dot{ width:8px; height:8px; border-radius:50%; background: var(--accent); display:inline-block; }
+
+  table{ width:100%; border-collapse: collapse; font-size:0.85rem; }
+  th,td{ text-align:left; padding:8px 10px; border-bottom: 1px solid var(--border); }
+  th{ color: var(--accent2); font-family: var(--mono); font-weight:500; font-size:0.78rem; text-transform:uppercase; letter-spacing:.05em; }
+  td.mono, th.mono{ font-family: var(--mono); }
+  tr:last-child td{ border-bottom:none; }
+
+  code, .mono{ font-family: var(--mono); }
+  .regex{ color: var(--accent2); }
+
+  pre{
+    background: var(--panel2);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:14px 16px;
+    overflow-x:auto;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    line-height:1.6;
+    color: var(--text);
+  }
+  .bnf .nt{ color: var(--accent); }
+  .bnf .t{ color: var(--str); }
+  .bnf .op{ color: var(--muted); }
+
+  /* ===== AFD diagrams (SVG) ===== */
+  .afd-wrap{ overflow-x:auto; }
+  .state{ fill: var(--panel2); stroke: var(--accent); stroke-width:1.5; }
+  .state.final{ stroke: var(--accent2); stroke-width:2.5; }
+  .state.start-arrow{ stroke: var(--muted); }
+  .state-label{ fill: var(--text); font-family: var(--mono); font-size: 12px; text-anchor:middle; dominant-baseline:middle; }
+  .edge{ stroke: var(--muted); stroke-width:1.2; fill:none; marker-end:url(#arrow); }
+  .edge-label{ fill: var(--accent2); font-family: var(--mono); font-size:11px; text-anchor:middle; }
+
+  /* ===== App simulator ===== */
+  .app{
+    border:1px solid var(--border);
+    border-radius:12px;
+    background: var(--panel);
+    overflow:hidden;
+  }
+  .app-bar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 12px 18px; border-bottom:1px solid var(--border);
+    background: var(--panel2);
+  }
+  .app-bar .name{ font-family: var(--mono); font-size:0.85rem; color: var(--accent); }
+  .app-tabs{ display:flex; gap:8px; }
+  .app-tabs button{
+    background: transparent; border:1px solid var(--border); color: var(--muted);
+    font-family: var(--mono); font-size:0.78rem; padding:6px 14px; border-radius:6px; cursor:pointer;
+  }
+  .app-tabs button.active{ color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight:600; }
+  .app-body{ padding: 18px; }
+  .app-pane{ display:none; }
+  .app-pane.active{ display:block; }
+
+  textarea#code-input{
+    width:100%; min-height: 220px; resize: vertical;
+    background: var(--panel2); border:1px solid var(--border); border-radius:8px;
+    color: var(--text); font-family: var(--mono); font-size:0.85rem; padding:14px;
+    tab-size: 4;
+  }
+  .run-row{ display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+  button.run{
+    background: var(--accent); color:#0b1410; border:none; border-radius:8px;
+    padding: 10px 20px; font-weight:700; font-family: var(--mono); font-size:0.85rem; cursor:pointer;
+  }
+  button.run.secondary{ background: var(--accent2); color:#241804; }
+  button.run:hover{ filter:brightness(1.08); }
+  .stat-pill{
+    font-family: var(--mono); font-size:0.78rem; color: var(--muted);
+    background: var(--panel2); border:1px solid var(--border); border-radius:999px; padding:6px 12px;
+  }
+  .stat-pill b{ color: var(--accent); }
+
+  .results-grid{ display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; margin-top:18px; }
+  @media (max-width:900px){ .results-grid{ grid-template-columns:1fr; } }
+
+  .token{
+    display:inline-block; padding:2px 6px; margin:2px; border-radius:4px; font-size:0.78rem;
+    border:1px solid var(--border);
+  }
+  .tok-KEYWORD{ color: var(--kw); border-color: #3a3050; }
+  .tok-ID{ color: var(--id); border-color: #28344f; }
+  .tok-NUM{ color: var(--num); border-color: #4a3326; }
+  .tok-STR{ color: var(--str); border-color: #2f3f25; }
+  .tok-OP{ color: var(--op); border-color: #1f3e45; }
+  .tok-DEL{ color: var(--del); border-color: #333844; }
+  .tok-NEWLINE{ color:#555c6e; border-color:#333844; }
+  .tok-INDENT, .tok-DEDENT{ color: var(--accent3); border-color:#4a2630; }
+
+  .error-box{
+    border:1px solid var(--accent3); background: rgba(226,102,126,0.08);
+    border-radius:8px; padding:10px 14px; font-family: var(--mono); font-size:0.82rem; color: var(--accent3);
+    margin-top:10px;
+  }
+  .ok-box{
+    border:1px solid var(--accent); background: rgba(125,211,168,0.08);
+    border-radius:8px; padding:10px 14px; font-family: var(--mono); font-size:0.82rem; color: var(--accent);
+    margin-top:10px;
+  }
+
+  #parse-tree-svg{ width:100%; min-height: 320px; }
+  .tree-node rect{ fill: var(--panel2); stroke: var(--accent); }
+  .tree-node.term rect{ stroke: var(--str); }
+  .tree-node text{ fill: var(--text); font-family: var(--mono); font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+  .tree-edge{ stroke: var(--border); stroke-width:1.4; }
+
+  ::-webkit-scrollbar{ height:8px; width:8px; }
+  ::-webkit-scrollbar-thumb{ background: var(--border); border-radius:4px; }
+
+  footer{ text-align:center; color: var(--muted); font-size:0.8rem; padding: 24px; border-top:1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>COMPI<span>LADOR</span> PYTHON</h1>
+    <p>Proyecto de Construcción de analizador lexico y sintactico</p>
+  </div>
+  <div class="tag">Lenguaje analizado: Python</div>
+</header>
+
+<nav id="nav">
+  <button data-target="intro" class="active">0. Introducción</button>
+  <button data-target="lexico">1. Analizador léxico</button>
+  <button data-target="sintactico">2. Analizador sintáctico</button>
+  <button data-target="app">3. Simulación de software</button>
+</nav>
+
+<main>
+
+<!-- ============ 0. INTRO ============ -->
+<section id="intro" class="active">
+  <h2>Lenguaje seleccionado: Python</h2>
+  <p class="lead">
+    Se analiza un subconjunto representativo de Python que cubre asignaciones, expresiones aritméticas y
+    relacionales, estructuras de control (<code>if / elif / else</code>, <code>while</code>, <code>for</code>),
+    definición de funciones (<code>def</code>, <code>return</code>) y la función <code>print</code>.
+    Sobre ese subconjunto se construyen el analizador léxico (tokens, expresiones regulares, AFD) y el
+    analizador sintáctico (gramática libre de contexto, BNF, árboles de derivación, primeros/siguientes, LL1).
+  </p>
+
+  <div class="grid cols-3">
+    <div class="card">
+      <h4><span class="dot"></span> Categorías léxicas</h4>
+      <p style="color:var(--muted); font-size:0.85rem; margin:0;">
+        Palabras reservadas, identificadores, números, cadenas, operadores, delimitadores,
+        comentarios y manejo de indentación (INDENT/DEDENT/NEWLINE).
+      </p>
+    </div>
+    <div class="card">
+      <h4><span class="dot" style="background:var(--accent2)"></span> BNF investigado</h4>
+      <p style="color:var(--muted); font-size:0.85rem; margin:0;">
+        La gramática oficial de Python (PEG desde 3.9) es muy extensa; aquí se deriva una BNF
+        equivalente y simplificada para el subconjunto soportado, apta para análisis LL(1).
+      </p>
+    </div>
+    <div class="card">
+      <h4><span class="dot" style="background:var(--accent3)"></span> Simulador</h4>
+      <p style="color:var(--muted); font-size:0.85rem; margin:0;">
+        En la pestaña 3 hay una app funcional: escribe código Python, ejecuta el análisis léxico y
+        sintáctico, y observa tokens, tabla de símbolos, errores y árbol sintáctico en vivo.
+      </p>
+    </div>
+  </div>
+
+  <h3>Subconjunto del lenguaje soportado</h3>
+  <pre>
+x = 10
+y = (x + 3) * 2
+if y > 10:
+    print(y)
+else:
+    y = y - 1
+
+def suma(a, b):
+    return a + b
+
+while x > 0:
+    x = x - 1
+
+for i in range(0, 5):
+    print(i)
+</pre>
+</section>
+
+
+<!-- ============ 1. ANALIZADOR LÉXICO ============ -->
+<section id="lexico">
+  <h2>1. Analizador léxico</h2>
+  <p class="lead">
+    Se identifican las categorías léxicas (tokens), se construyen sus expresiones regulares,
+    los AFD correspondientes y la máquina discriminadora unificada, y finalmente se aplica
+    el análisis a un bloque de código de ejemplo.
+  </p>
+
+  <h3>1.1 Categorías léxicas y patrones</h3>
+  <table>
+    <thead><tr><th>Categoría</th><th>Descripción</th><th class="mono">Expresión regular</th><th>Ejemplos</th></tr></thead>
+    <tbody>
+      <tr><td>PALABRA RESERVADA</td><td>Palabras clave del lenguaje</td>
+          <td class="mono regex">if|elif|else|while|for|in|def|return|print|and|or|not|True|False|None</td>
+          <td class="mono">if, def, while, return</td></tr>
+      <tr><td>IDENTIFICADOR</td><td>Nombres de variables y funciones</td>
+          <td class="mono regex">[a-zA-Z_][a-zA-Z0-9_]*</td>
+          <td class="mono">x, suma, _temp1</td></tr>
+      <tr><td>NÚMERO</td><td>Enteros y decimales</td>
+          <td class="mono regex">[0-9]+(\.[0-9]+)?</td>
+          <td class="mono">10, 3.14, 0</td></tr>
+      <tr><td>CADENA</td><td>Literales de texto entre comillas</td>
+          <td class="mono regex">"([^"\\]|\\.)*" | '([^'\\]|\\.)*'</td>
+          <td class="mono">"hola", 'a'</td></tr>
+      <tr><td>OPERADOR</td><td>Aritméticos, relacionales y de asignación</td>
+          <td class="mono regex">==|!=|&lt;=|&gt;=|[+\-*/%=&lt;&gt;]</td>
+          <td class="mono">+, ==, &lt;=, =</td></tr>
+      <tr><td>DELIMITADOR</td><td>Agrupación y separación</td>
+          <td class="mono regex">[()\[\]:,]</td>
+          <td class="mono">(, ), :, ,</td></tr>
+      <tr><td>COMENTARIO</td><td>Texto ignorado tras #</td>
+          <td class="mono regex">#.*</td>
+          <td class="mono"># nota</td></tr>
+      <tr><td>NEWLINE / INDENT / DEDENT</td><td>Estructura por sangría (sin llaves)</td>
+          <td class="mono regex">\n  ·  (espacios al inicio de línea)</td>
+          <td class="mono">salto de línea, 4 espacios</td></tr>
+    </tbody>
+  </table>
+
+  <h3>1.2 AFD por expresión regular</h3>
+  <p class="lead">Autómatas finitos deterministas para las categorías principales. Los estados marcados con doble borde son de aceptación.</p>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h4><span class="dot"></span> AFD — Identificador <span class="mono regex" style="margin-left:6px">[a-zA-Z_][a-zA-Z0-9_]*</span></h4>
+      <div class="afd-wrap">
+        <svg viewBox="0 0 420 140" id="svg-id"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <h4><span class="dot" style="background:var(--num)"></span> AFD — Número <span class="mono regex" style="margin-left:6px">[0-9]+(\.[0-9]+)?</span></h4>
+      <div class="afd-wrap">
+        <svg viewBox="0 0 480 160" id="svg-num"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <h4><span class="dot" style="background:var(--str)"></span> AFD — Cadena (comillas dobles)</h4>
+      <div class="afd-wrap">
+        <svg viewBox="0 0 480 160" id="svg-str"></svg>
+      </div>
+    </div>
+    <div class="card">
+      <h4><span class="dot" style="background:var(--op)"></span> AFD — Operadores relacionales <span class="mono regex" style="margin-left:6px">==, !=, &lt;=, &gt;=, &lt;, &gt;, =</span></h4>
+      <div class="afd-wrap">
+        <svg viewBox="0 0 480 220" id="svg-op"></svg>
+      </div>
+    </div>
+  </div>
+
+  <h3>1.3 Máquina discriminadora determinista</h3>
+  <p class="lead">
+    El analizador léxico combina todos los AFD en una única máquina: a partir del primer carácter
+    no consumido, decide a qué categoría pertenece y delega en el AFD correspondiente, aplicando
+    la regla de <em>maximal munch</em> (consumir la cadena más larga posible).
+  </p>
+  <div class="card">
+    <div class="afd-wrap">
+      <svg viewBox="0 0 900 420" id="svg-discriminador"></svg>
+    </div>
+  </div>
+
+  <h3>1.4 Análisis léxico de un bloque de ejemplo</h3>
+  <p class="lead">Resultado estático del análisis léxico sobre el siguiente bloque. (La pestaña 3 permite repetir este proceso con cualquier código.)</p>
+  <pre>if x &gt;= 10:
+    print(x)</pre>
+  <table>
+    <thead><tr><th>#</th><th>Lexema</th><th>Token</th><th>Línea</th></tr></thead>
+    <tbody id="static-lex-table"></tbody>
+  </table>
+</section>
+
+
+<!-- ============ 2. ANALIZADOR SINTÁCTICO ============ -->
+<section id="sintactico">
+  <h2>2. Analizador sintáctico</h2>
+  <p class="lead">
+    A partir de los tokens generados, se define la gramática libre de contexto del subconjunto de Python,
+    su notación BNF, los árboles de análisis sintáctico de cada estructura, el diagrama de Conway
+    (diagrama de sintaxis), las tablas de primeros/siguientes y el análisis LL(1) completo de un ejemplo.
+  </p>
+
+  <h3>2.1 Gramática libre de contexto (resumen por estructura)</h3>
+  <div class="grid cols-2">
+    <div class="card">
+      <h4>Asignación</h4>
+      <pre class="bnf"><span class="nt">Asignacion</span> <span class="op">→</span> <span class="nt">ID</span> <span class="t">"="</span> <span class="nt">Expr</span></pre>
+    </div>
+    <div class="card">
+      <h4>Selección</h4>
+      <pre class="bnf"><span class="nt">If</span> <span class="op">→</span> <span class="t">"if"</span> <span class="nt">Expr</span> <span class="t">":"</span> <span class="nt">Bloque</span>
+       (<span class="t">"elif"</span> <span class="nt">Expr</span> <span class="t">":"</span> <span class="nt">Bloque</span>)*
+       [<span class="t">"else"</span> <span class="t">":"</span> <span class="nt">Bloque</span>]</pre>
+    </div>
+    <div class="card">
+      <h4>Iteración while</h4>
+      <pre class="bnf"><span class="nt">While</span> <span class="op">→</span> <span class="t">"while"</span> <span class="nt">Expr</span> <span class="t">":"</span> <span class="nt">Bloque</span></pre>
+    </div>
+    <div class="card">
+      <h4>Iteración for</h4>
+      <pre class="bnf"><span class="nt">For</span> <span class="op">→</span> <span class="t">"for"</span> <span class="nt">ID</span> <span class="t">"in"</span> <span class="nt">Expr</span> <span class="t">":"</span> <span class="nt">Bloque</span></pre>
+    </div>
+    <div class="card">
+      <h4>Definición de función</h4>
+      <pre class="bnf"><span class="nt">FuncDef</span> <span class="op">→</span> <span class="t">"def"</span> <span class="nt">ID</span> <span class="t">"("</span> <span class="nt">Params</span> <span class="t">")"</span> <span class="t">":"</span> <span class="nt">Bloque</span>
+<span class="nt">Return</span>  <span class="op">→</span> <span class="t">"return"</span> <span class="nt">Expr</span></pre>
+    </div>
+    <div class="card">
+      <h4>Expresión aritmética con precedencia</h4>
+      <pre class="bnf"><span class="nt">Expr</span>   <span class="op">→</span> <span class="nt">Comp</span> ((<span class="t">"and"</span>|<span class="t">"or"</span>) <span class="nt">Comp</span>)*
+<span class="nt">Comp</span>   <span class="op">→</span> <span class="nt">Suma</span> [(<span class="t">"=="</span>|<span class="t">"!="</span>|<span class="t">"&lt;"</span>|<span class="t">"&gt;"</span>|<span class="t">"&lt;="</span>|<span class="t">"&gt;="</span>) <span class="nt">Suma</span>]
+<span class="nt">Suma</span>   <span class="op">→</span> <span class="nt">Term</span> ((<span class="t">"+"</span>|<span class="t">"-"</span>) <span class="nt">Term</span>)*
+<span class="nt">Term</span>   <span class="op">→</span> <span class="nt">Factor</span> ((<span class="t">"*"</span>|<span class="t">"/"</span>|<span class="t">"%"</span>) <span class="nt">Factor</span>)*
+<span class="nt">Factor</span> <span class="op">→</span> <span class="nt">ID</span> | <span class="nt">NUM</span> | <span class="t">"("</span> <span class="nt">Expr</span> <span class="t">")"</span> | <span class="nt">ID</span> <span class="t">"("</span> <span class="nt">Args</span> <span class="t">")"</span></pre>
+    </div>
+  </div>
+
+  <h3>2.2 Notación BNF completa del subconjunto</h3>
+  <pre class="bnf">&lt;programa&gt;    ::= { &lt;sentencia&gt; }
+&lt;sentencia&gt;   ::= &lt;asignacion&gt; | &lt;if&gt; | &lt;while&gt; | &lt;for&gt; | &lt;funcdef&gt; | &lt;return&gt; | &lt;print&gt; | &lt;expr&gt;
+&lt;bloque&gt;      ::= NEWLINE INDENT { &lt;sentencia&gt; } DEDENT
+
+&lt;asignacion&gt;  ::= ID "=" &lt;expr&gt;
+&lt;if&gt;          ::= "if" &lt;expr&gt; ":" &lt;bloque&gt;
+                  { "elif" &lt;expr&gt; ":" &lt;bloque&gt; }
+                  [ "else" ":" &lt;bloque&gt; ]
+&lt;while&gt;       ::= "while" &lt;expr&gt; ":" &lt;bloque&gt;
+&lt;for&gt;         ::= "for" ID "in" &lt;expr&gt; ":" &lt;bloque&gt;
+&lt;funcdef&gt;     ::= "def" ID "(" &lt;params&gt; ")" ":" &lt;bloque&gt;
+&lt;params&gt;      ::= [ ID { "," ID } ]
+&lt;return&gt;      ::= "return" &lt;expr&gt;
+&lt;print&gt;       ::= "print" "(" &lt;args&gt; ")"
+&lt;args&gt;        ::= [ &lt;expr&gt; { "," &lt;expr&gt; } ]
+
+&lt;expr&gt;        ::= &lt;comp&gt; { ("and" | "or") &lt;comp&gt; }
+&lt;comp&gt;        ::= &lt;suma&gt; [ ("==" | "!=" | "&lt;" | "&gt;" | "&lt;=" | "&gt;=") &lt;suma&gt; ]
+&lt;suma&gt;        ::= &lt;term&gt; { ("+" | "-") &lt;term&gt; }
+&lt;term&gt;        ::= &lt;factor&gt; { ("*" | "/" | "%") &lt;factor&gt; }
+&lt;factor&gt;      ::= ID | NUM | STR | "(" &lt;expr&gt; ")" | ID "(" &lt;args&gt; ")"</pre>
+
+  <h3>2.3 Árboles de análisis sintáctico por estructura</h3>
+  <div class="grid cols-2">
+    <div class="card">
+      <h4>Asignación: <span class="mono">y = (x + 3) * 2</span></h4>
+      <div class="afd-wrap"><svg viewBox="0 0 480 260" id="tree-assign"></svg></div>
+    </div>
+    <div class="card">
+      <h4>Selección: <span class="mono">if y &gt; 10: ... else: ...</span></h4>
+      <div class="afd-wrap"><svg viewBox="0 0 480 280" id="tree-if"></svg></div>
+    </div>
+    <div class="card">
+      <h4>Iteración: <span class="mono">while x &gt; 0: ...</span></h4>
+      <div class="afd-wrap"><svg viewBox="0 0 480 260" id="tree-while"></svg></div>
+    </div>
+    <div class="card">
+      <h4>Función: <span class="mono">def suma(a, b): return a + b</span></h4>
+      <div class="afd-wrap"><svg viewBox="0 0 480 280" id="tree-func"></svg></div>
+    </div>
+  </div>
+
+  <h3>2.4 Diagrama de Conway (diagrama de sintaxis)</h3>
+  <p class="lead">Representación gráfica de la sentencia y de la expresión, mostrando los caminos válidos de derivación.</p>
+  <div class="card">
+    <div class="afd-wrap"><svg viewBox="0 0 920 380" id="conway"></svg></div>
+  </div>
+
+  <h3>2.5 Conjuntos PRIMERO y SIGUIENTE</h3>
+  <table>
+    <thead><tr><th>No terminal</th><th>PRIMERO</th><th>SIGUIENTE</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">sentencia</td><td class="mono">ID, "if", "while", "for", "def", "return", "print"</td><td class="mono">NEWLINE, DEDENT, $</td></tr>
+      <tr><td class="mono">expr</td><td class="mono">ID, NUM, STR, "("</td><td class="mono">":", ")", ",", NEWLINE, "and", "or"</td></tr>
+      <tr><td class="mono">comp</td><td class="mono">ID, NUM, STR, "("</td><td class="mono">"==","!=","&lt;","&gt;","&lt;=","&gt;=", ":", ")", ",", NEWLINE, "and", "or"</td></tr>
+      <tr><td class="mono">suma</td><td class="mono">ID, NUM, STR, "("</td><td class="mono">"+","-","==","!=","&lt;","&gt;","&lt;=","&gt;=", ":", ")", ",", NEWLINE, "and", "or"</td></tr>
+      <tr><td class="mono">term</td><td class="mono">ID, NUM, STR, "("</td><td class="mono">"*","/","%","+","-", ... (igual que suma)</td></tr>
+      <tr><td class="mono">factor</td><td class="mono">ID, NUM, STR, "("</td><td class="mono">"*","/","%","+","-", "==", ... (igual que term)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.6 Tabla de análisis LL(1) (fragmento — expresiones)</h3>
+  <table>
+    <thead><tr><th>No terminal \ Token</th><th class="mono">ID</th><th class="mono">NUM</th><th class="mono">(</th><th class="mono">+ / -</th><th class="mono">* / % / /</th><th class="mono">rel. (==,&lt;,...)</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">expr</td><td class="mono">expr→comp expr'</td><td class="mono">expr→comp expr'</td><td class="mono">expr→comp expr'</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td class="mono">comp</td><td class="mono">comp→suma comp'</td><td class="mono">comp→suma comp'</td><td class="mono">comp→suma comp'</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td class="mono">comp'</td><td>ε</td><td>ε</td><td>ε</td><td>ε</td><td>ε</td><td class="mono">comp'→rel suma comp'</td></tr>
+      <tr><td class="mono">suma</td><td class="mono">suma→term suma'</td><td class="mono">suma→term suma'</td><td class="mono">suma→term suma'</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td class="mono">suma'</td><td>ε</td><td>ε</td><td>ε</td><td class="mono">suma'→(+|-) term suma'</td><td>ε</td><td>ε</td></tr>
+      <tr><td class="mono">term</td><td class="mono">term→factor term'</td><td class="mono">term→factor term'</td><td class="mono">term→factor term'</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td class="mono">term'</td><td>ε</td><td>ε</td><td>ε</td><td>ε</td><td class="mono">term'→(*|/|%) factor term'</td><td>ε</td></tr>
+      <tr><td class="mono">factor</td><td class="mono">factor→ID [llamada]</td><td class="mono">factor→NUM</td><td class="mono">factor→"(" expr ")"</td><td>—</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.7 Análisis LL(1) completo — ejemplo</h3>
+  <p class="lead">Se analiza la sentencia <code>y = ( x + 3 ) * 2</code> mediante pila de derivación.</p>
+  <table>
+    <thead><tr><th>#</th><th>Pila</th><th>Entrada</th><th>Acción</th></tr></thead>
+    <tbody id="ll1-table"></tbody>
+  </table>
+</section>
+
+
+<!-- ============ 3. SIMULACIÓN DE SOFTWARE ============ -->
+<section id="app">
+  <h2>3. Simulación de software — Compilador interactivo</h2>
+  <p class="lead">
+    Aplicación funcional: ingresa o pega código en el subconjunto de Python soportado, ejecuta el análisis
+    léxico (tokens, tabla de símbolos, errores, líneas) y el análisis sintáctico (árbol y errores).
+  </p>
+
+  <div class="app">
+    <div class="app-bar">
+      <span class="name">compilador.py — analizador interactivo</span>
+      <div class="app-tabs">
+        <button class="tab-btn active" data-pane="pane-lex">Análisis léxico</button>
+        <button class="tab-btn" data-pane="pane-syn">Análisis sintáctico</button>
+      </div>
+    </div>
+    <div class="app-body">
+      <textarea id="code-input" spellcheck="false">x = 10
+y = (x + 3) * 2
+if y > 10:
+    print(y)
+else:
+    y = y - 1
+
+def suma(a, b):
+    return a + b
+
+while x > 0:
+    x = x - 1
+
+for i in range(0, 5):
+    print(i)</textarea>
+      <div class="run-row">
+        <button class="run" id="btn-analyze">▶ Ejecutar análisis</button>
+        <button class="run secondary" id="btn-reset">Limpiar</button>
+        <span class="stat-pill">Líneas analizadas: <b id="stat-lines">0</b></span>
+        <span class="stat-pill">Tokens generados: <b id="stat-tokens">0</b></span>
+        <span class="stat-pill">Símbolos: <b id="stat-symbols">0</b></span>
+        <span class="stat-pill">Errores: <b id="stat-errors">0</b></span>
+      </div>
+
+      <!-- LEXICO PANE -->
+      <div class="app-pane active" id="pane-lex">
+        <div class="results-grid">
+          <div class="card">
+            <h4><span class="dot"></span> Tokens generados</h4>
+            <div id="tokens-out" style="max-height:300px; overflow:auto;"></div>
+          </div>
+          <div class="card">
+            <h4><span class="dot" style="background:var(--accent2)"></span> Tabla de símbolos</h4>
+            <table>
+              <thead><tr><th>#</th><th>Identificador</th><th>1ra línea</th><th>Ocurrencias</th></tr></thead>
+              <tbody id="symtable-out"></tbody>
+            </table>
+            <h4 style="margin-top:18px;"><span class="dot" style="background:var(--accent3)"></span> Errores léxicos</h4>
+            <div id="lex-errors-out"><div class="ok-box">Aún no se ha ejecutado el análisis.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SINTACTICO PANE -->
+      <div class="app-pane" id="pane-syn">
+        <div class="results-grid">
+          <div class="card">
+            <h4><span class="dot"></span> Árbol sintáctico</h4>
+            <div class="afd-wrap"><svg id="syntax-tree-svg" viewBox="0 0 800 400"></svg></div>
+          </div>
+          <div class="card">
+            <h4><span class="dot" style="background:var(--accent3)"></span> Errores sintácticos</h4>
+            <div id="syn-errors-out"><div class="ok-box">Aún no se ha ejecutado el análisis.</div></div>
+            <h4 style="margin-top:18px;">Sentencias reconocidas</h4>
+            <div id="syn-statements-out" style="font-family:var(--mono); font-size:0.8rem; color:var(--muted);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+    Sistema de Análisis Léxico y Sintáctico para Python<br>
+    Proyecto Final de Construcción de Compiladores<br>
+    Sergio Gramajo Pineda 0902-23-20001
+</footer>
+
+<script src="compiler.js"></script>
+<script src="diagrams.js"></script>
+</body>
+</html>
